@@ -7,6 +7,7 @@ def MakePatternFromLiterals(xs: list<string>): string
   return printf('\V%s', xs->mapnew((_, v) => escape(v, '\'))->join('\|'))
 enddef
 
+const lookback = 100
 const openers = ['(', '[', '{']
 const closers = {'(': ')', '[': ']', '{': '}'}
 const brackets_pattern: string = closers->items()->flattennew()->MakePatternFromLiterals()
@@ -21,7 +22,9 @@ export def Indent(): number
   cursor(v:lnum, 1)
   const bracket = FindBracket()
   if bracket == null_dict || !bracket.found
-    return -1
+    # Only dedent when the bounded search reached the start of the buffer.
+    # Beyond that, an enclosing form may be outside the lookback window.
+    return v:lnum <= lookback + 1 ? 0 : -1
   endif
 
   # assert_report(printf('{lnum: %d, str: %s, found: %s, line: %d, column: %d}',
@@ -144,7 +147,7 @@ def FindMatch(start: string, end: string): dict<any>
   const [linenr, column] = searchpairpos(start, '', end, 'bnzW',
     () =>
       synID(line('.'), col('.'), 0)->synIDattr('name') =~? 'char\|string\|comment',
-    line('.') > 100 ? line('.') - 100 : 0)
+    line('.') > lookback ? line('.') - lookback : 0)
   if linenr > 0 && column > 0
     return {found: true, line: linenr, column: column}
   else
